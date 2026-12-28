@@ -1,3 +1,5 @@
+
+
 import io
 from datetime import datetime, time, timedelta
 import pandas as pd
@@ -20,7 +22,7 @@ div[data-testid="stMetric"] {background:#f3f6fa; border:1px solid #dce3eb; paddi
 """, unsafe_allow_html=True)
 
 st.title("Attendance & Overtime Reporting Dashboard")
-st.caption("Upload the daily SAP attendance Excel file, review attendance and both overtime measures, then export a formatted workbook.")
+st.caption("Upload the daily SAP attendance Excel file, review attendance and combined overtime, then export a formatted workbook.")
 
 REQUIRED = ["Code", "Name", "Date", "Attendance Status", "Cost Center", "Department"]
 
@@ -75,6 +77,13 @@ def clean_data(source):
                 "Gazet OT Approved HRs", "Normal OT Approved HRs", "Less Hours"]:
         if col not in df.columns:
             df[col] = 0
+        df[col] = pd.to_numeric(df[col], errors="coerce").fillna(0)
+
+    # Combined overtime: SAP Overstay HRs + Normal OT Approved HRs.
+    # Keep both original SAP columns unchanged for audit/detail reporting.
+    df["Total Overstay HRs"] = (
+        df["Overstay HRs"] + df["Normal OT Approved HRs"]
+    )
 
     for col in ["Attendance Status", "Cost Center", "Department", "Name"]:
         df[col] = df[col].fillna("Not specified").astype(str).str.strip()
@@ -93,7 +102,7 @@ def percentage(numerator, denominator):
 def make_overtime_summary(df):
     grouped = df.groupby("Cost Center", dropna=False).agg(
         **{
-            "Overstay HRs": ("Overstay HRs", "sum"),
+            "Overstay HRs": ("Total Overstay HRs", "sum"),
             "Employees": ("Code", "count")
         }
     ).reset_index()
@@ -136,7 +145,8 @@ def build_report(df):
     dept["Present %"] = percentage(dept["Present"], dept["Total Employees"])
 
     emp_ot_cols = ["Code", "Name", "Department", "Cost Center", "Overstay HRs",
-                   "Overstay Gazet HRs", "Gazet OT Approved HRs", "Normal OT Approved HRs"]
+                   "Overstay Gazet HRs", "Gazet OT Approved HRs", "Normal OT Approved HRs",
+                   "Total Overstay HRs"]
     emp_ot = df[[c for c in emp_ot_cols if c in df.columns]].copy()
     emp_ot = emp_ot.sort_values("Overstay HRs", ascending=False)
 
@@ -235,7 +245,7 @@ if uploaded:
         leave_other = int(filtered["Attendance Status"].str.contains(
             "leave|half day|official|compensatory", case=False, na=False
         ).sum())
-        sap_overstay = float(filtered["Overstay HRs"].sum())
+        sap_overstay = float(filtered["Total Overstay HRs"].sum())
 
         c1, c2, c3, c4, c5, c6 = st.columns(6)
         c1.metric("Total Records", f"{total:,}")
@@ -261,7 +271,7 @@ if uploaded:
                 Employees=("Code", "count"),
                 Present=("Attendance Status", lambda s: (s == "Present").sum()),
                 Absent=("Attendance Status", lambda s: (s == "Absent").sum()),
-                Overstay_Hours=("Overstay HRs", "sum")
+                Overstay_Hours=("Total Overstay HRs", "sum")
             ).reset_index()
             st.dataframe(dept_view, use_container_width=True, hide_index=True)
 
@@ -280,7 +290,7 @@ if uploaded:
 
         with tab3:
             st.subheader("Overtime by Cost Center")
-            st.caption("Overtime is taken directly from the SAP-provided Overstay HRs column. Extra Hours is not used in the overtime calculation.")
+            st.caption("Total Overstay HRs = SAP Overstay HRs + Normal OT Approved HRs. Both source columns remain available in Attendance Details.")
             ot = make_overtime_summary(filtered)
             ot = pd.concat([ot, pd.DataFrame([{
                 "Cost Center": "Grand Total",
@@ -291,9 +301,10 @@ if uploaded:
             st.dataframe(ot, use_container_width=True, hide_index=True)
             st.subheader("Overtime by Employee")
             emp_cols = ["Code", "Name", "Department", "Cost Center", "Overstay HRs",
-                        "Overstay Gazet HRs", "Gazet OT Approved HRs", "Normal OT Approved HRs"]
+                        "Overstay Gazet HRs", "Gazet OT Approved HRs", "Normal OT Approved HRs",
+                   "Total Overstay HRs"]
             emp = filtered[[c for c in emp_cols if c in filtered.columns]]
-            st.dataframe(emp.sort_values("Overstay HRs", ascending=False),
+            st.dataframe(emp.sort_values("Total Overstay HRs", ascending=False),
                          use_container_width=True, hide_index=True)
 
         with tab4:

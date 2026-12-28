@@ -1,1 +1,6 @@
-streamlit>=1.35\nnumpy==2.2.6\npandas==2.2.3\npyarrow>=19.0\nopenpyxl>=3.1\nxlrd>=2.0\n
+streamlit>=1.35
+numpy==2.2.6
+pandas==2.2.3
+pyarrow>=19.0
+openpyxl>=3.1
+xlrd>=2.0
